@@ -9,7 +9,7 @@ import os
 from collections import deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from contextvars import copy_context
 from dataclasses import dataclass
 from functools import partial
@@ -545,9 +545,11 @@ def _prepare_pdf_window(
         np_images = [np.asarray(pil_image).copy() for pil_image in images_pil_list]
         if rectified_pages is None:
             rectified_pages = {}
-        with basic_model_lock("layout"), stage_timer("pdf.layout"):
+        layout_model = local_model_context.layout_model
+        layout_lock = nullcontext() if getattr(layout_model, "_manages_basic_lock", False) else basic_model_lock("layout")
+        with layout_lock, stage_timer("pdf.layout"):
             images_layout_res = _predict_window_layout_and_rectify(
-                local_model_context.layout_model,
+                layout_model,
                 images_list,
                 images_pil_list,
                 np_images,
